@@ -6,10 +6,10 @@ No board is changed just by importing this module. Hardware execution is unteste
 """
 
 
-def load_program(tt, program, words=16):
+def load_program(tt, program, words=64):
     program = bytes(program)
-    if words not in (8, 16) or not 1 <= len(program) <= words:
-        raise ValueError("program must contain 1..capacity bytes; capacity is 8 or 16")
+    if not isinstance(words, int) or not 8 <= words <= 128 or not 1 <= len(program) <= words:
+        raise ValueError("program must contain 1..capacity bytes; capacity must be 8..128")
     from time import sleep_ms
     from ttboard.mode import RPMode
 

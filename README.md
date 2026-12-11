@@ -2,16 +2,15 @@
 
 This standalone custom 8-bit accumulator CPU stores and executes its program on
 chip. It needs no external memory or RP2350 instruction/register service after
-loading. It is not RISC-V. The default now has **16 writable instruction bytes**,
+loading. It is not RISC-V. The default now has **64 writable instruction bytes**,
 one 8-bit scratch register, and an 8-bit output latch. The OLED controller and
 hardware hexadecimal decoder have been removed.
 
-The complete default design maps to approximately **26,468 µm²**, or **47.5%** of
-the gross GF180 1x1 tile (346.64 × 160.72 µm, 55,711.98 µm²). This includes actual
-program storage, loading circuitry, CPU, timer, and display output. It remains a
-synthesis estimate: placement, routing, clock-tree insertion, timing, DRC, and LVS
-have not been run. Usable core area is smaller than the gross tile area, so this
-is a promising one-tile candidate, not verified physical fit.
+The program store uses intentional low-transparent GF180 latches, reducing the
+area per stored byte compared with the original flip-flop implementation. The
+1x1 tile and 1 MHz clock remain unchanged. The larger layout is being checked by
+hardening, gate-level simulation, and precheck; use the latest successful `gds`
+workflow result as the physical readiness evidence.
 
 CPU8 is the main design on the `work` branch. `info.yaml` selects
 `src/cpu8.v` and top module `tt_um_rodi314_cpu8`, with a 1 MHz clock and one GF180
@@ -76,7 +75,7 @@ is required. The dot is program-controlled, not an automatic halt indicator.
 | `ui_in[7:0]` | Input | Instruction byte during loading; input data for IN |
 | `uio[0]` | Input | LOAD strobe, one instruction per rising edge |
 | `uio[1]` | Input | RUN: 0 loads/restarts, 1 executes |
-| `uio[4]` | Output | Halted, including invalid fetch or reserved opcode |
+| `uio[4]` | Output | Halted, including invalid/truncated instruction |
 | `uio[7]` | Output | Program memory full |
 | `uio[2:3]`, `uio[5:6]` | Unused inputs | Former display controls/status; no effect |
 
@@ -118,20 +117,25 @@ Each byte is `{opcode[3:0], operand[3:0]}`. A is the 8-bit accumulator; B is the
 | 9 | JZ address | Jump if A is zero |
 | A | IN | A = synchronized input bus |
 | B | OUT | Drive the segment pattern in A |
-| C, D | Reserved | Halt; former OLED instructions are unsupported |
+| C | Long JMP | Next byte is the absolute target address |
+| D | Long JZ | Consume the next address byte; jump if A is zero |
 | E | WAIT n | Wait for 16*n shared 1.024 ms ticks at 1 MHz |
 | F | HALT | Stop until RUN goes low or project reset |
 
 The assembler adds **LDI byte** (two LITs) and **SHOW glyph** (two LITs plus OUT).
-Labels account for expansion. Nibble operands are 0–15, jumps target physical
+JMP and JZ use one byte for targets 0–15 and automatically expand to two bytes
+for higher addresses. Labels are recomputed until all jump sizes are stable.
+Long JZ consumes its address byte even when the branch is not taken. Missing
+address bytes and taken jumps outside program capacity halt; long instructions
+cannot wrap their missing address byte across the end of memory. Nibble operands are 0–15, jumps target physical
 program addresses, and a fetch beyond the uploaded length halts. At the end of a
 completely full program, the PC wraps unless the last instruction jumps/halts.
 The first shared WAIT tick may be partial; WAIT 0 does not delay execution.
 
 There is no stack, interrupt system, general data RAM, numeric conversion unit,
-or C compiler. The available program space is for tiny demonstrations. An
-optional `PROG_BITS=3` configuration reduces capacity to eight instruction bytes;
-the default `PROG_BITS=4` holds sixteen.
+or C compiler. The available program space is still small. The `PROG_WORDS` parameter selects
+the number of instruction bytes, including non-power-of-two capacities. Optional
+8- and 16-byte configurations remain tested; the default candidate holds 64.
 
 ## Examples and tools
 
@@ -148,6 +152,7 @@ python3 tools/assemble.py examples/letters.asm -o /tmp/letters.bin
 - `segment_chase.asm`: light each segment and the dot in turn (7 bytes).
 - `input.asm`: each input bit controls its corresponding segment (3 bytes).
 - `add.asm`: calculate 120 + 1, producing `0x79`, the pattern for E (8 bytes).
+- `hello.asm`: repeat H, E, L, L, o with readable delays (21 bytes).
 
 After selecting a manufactured/FPGA CPU8 project with the board firmware, copy
 `tools/load_board.py` to the board's MicroPython filesystem and use:
@@ -174,15 +179,23 @@ python -m pytest test/test_tools.py
 cd test
 make -B
 python -m cocotb_tools.check_results results.xml
-make -B PROG_BITS=3
+make -B PROG_WORDS=16
 python -m cocotb_tools.check_results results.xml
 ```
 
-Both program capacities pass seven pin-level cocotb tests, without skips. They
-cover arithmetic, scratch storage, both branch outcomes, all 256 raw patterns,
-loading bounds/reload/reset, halt/enable/WAIT, reserved opcodes, unused pins,
-assembled characters, and the segment-chase loop. Thirty-three Python tests cover
-the assembler, glyphs, labels, capacity checks, and the board-loading helper.
+The 64-, 16-, and 8-byte configurations run eleven pin-level tests without skips.
+They cover arithmetic, all storage addresses, all 256 output patterns, loader
+bounds/reload/reset, short and long jumps, truncated address handling, full-memory
+wrap, enable/WAIT behavior, active-run write protection, and assembled characters.
+Thirty-nine Python tests cover assembly, branch relaxation, capacity checks, the
+board-loading helper, and reproducible hardening configuration.
+
+Program bytes are latched during the low clock phase preceding the loader-count
+update. Data and synchronized LOAD remain stable through that phase. There is
+no per-bit reset or flip-flop hold mux. `src/gf180_latch_map.v` maps the inferred
+latches to GF180's non-inverting latq cell; synthesis must leave no generic storage
+cells unmapped. Only the intentional memory latches have a local latch-warning
+annotation. The full timing, gate-level tests, and precheck remain enabled.
 
 With Yosys/ABC on PATH (tested with Debian Yosys 0.52):
 
@@ -193,6 +206,7 @@ python3 tools/estimate_area.py --liberty build/gf180-min.lib
 
 The fetcher pins the GF180 library revision and verifies its assembled SHA256.
 The runner saves its script, full log, and JSON summary in ignored `build/`.
+It rejects unmapped generic cells, including storage with unknown area.
 The estimate uses minimum-drive cells; hardening adds clock buffers, drive-strength
 changes, power/routing overhead, and must confirm fit.
 
@@ -200,8 +214,8 @@ changes, power/routing overhead, and must confirm fit.
 
 Pushes to this branch run the existing Tiny Tapeout GF180 flow. Its source is
 `src/cpu8.v`, selected by `info.yaml`; `src/config.json` constrains the clock to
-1000 ns (1 MHz). The default 16-byte CPU is the tapeout target. The 8-byte variant
-is an optional RTL test configuration only.
+1000 ns (1 MHz). The default 64-byte CPU is the tapeout candidate. Smaller capacities are optional
+RTL test configurations.
 
 The `gds` workflow produces `tt_submission`, including the CPU8 netlist and GDS,
 and launches precheck and gate-level tests. See [test/README.md](test/README.md)
@@ -211,3 +225,8 @@ the area-only estimate above is not a substitute for passing hardening/precheck.
 References: [board schematic](https://github.com/TinyTapeout/tt-demo-pcb/blob/main/doc/tt-etr-dbv3.pdf),
 [GF180 tile sizes](https://github.com/TinyTapeout/tt-support-tools/blob/main/tech/gf180mcuD/tile_sizes.yaml),
 [pinned GF180 cells](https://github.com/google/globalfoundries-pdk-libs-gf180mcu_fd_sc_mcu7t5v0/tree/43beb45e4d323a76239de436db2df6732e9a689b).
+
+The GDS workflow also accepts manual `program_words` and `placement_density`
+inputs, so capacity trials build and test the exact corresponding netlist without
+changing clock, tile size, verification checks, or the ISA. `PROG_WORDS` is shared
+with the gate-level test job so its loader and full-memory tests match the netlist.

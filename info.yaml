@@ -3,7 +3,7 @@ project:
   title: "CPU8 Seven-Segment Processor"
   author: "Roderick Kong"
   discord: ""
-  description: "Standalone 8-bit CPU with writable program memory and direct seven-segment output"
+  description: "Standalone 8-bit CPU with 64-byte writable program memory and direct seven-segment output"
   language: "Verilog"
   clock_hz: 1000000
   # GF180 1x1 tile: 346.64 x 160.72 micrometres.

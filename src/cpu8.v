@@ -2,7 +2,7 @@
 `default_nettype none
 
 // Standalone accumulator CPU. All writable storage is on-chip.
-module tt_um_rodi314_cpu8 #(parameter PROG_BITS=4) (
+module tt_um_rodi314_cpu8 #(parameter PROG_WORDS=64) (
     input wire [7:0] ui_in,
     output wire [7:0] uo_out,
     input wire [7:0] uio_in,
@@ -10,6 +10,7 @@ module tt_um_rodi314_cpu8 #(parameter PROG_BITS=4) (
     output wire [7:0] uio_oe,
     input wire ena, clk, rst_n
 );
+    localparam PROG_BITS = $clog2(PROG_WORDS);
     reg [7:0] inputs_meta, inputs_sync;
     reg [1:0] ctrl_meta, ctrl;
     reg load_prev, run_prev;
@@ -36,15 +37,30 @@ module tt_um_rodi314_cpu8 #(parameter PROG_BITS=4) (
 
     // Compact instruction: high nibble opcode, low nibble operand.
     // LIT shifts one nibble into A, so two LITs construct any 8-bit constant.
-    localparam [PROG_BITS:0] WORDS = {1'b1, {PROG_BITS{1'b0}}};
+    localparam [PROG_BITS:0] WORDS = PROG_WORDS[PROG_BITS:0];
+    localparam [7:0] ADDRESS_LIMIT = PROG_WORDS[7:0];
     reg [7:0] program_mem [0:WORDS-1];
     reg [PROG_BITS:0] loaded;
+    wire program_write = rst_n && ena && !run && !run_prev && load_edge && loaded < WORDS;
+    genvar word_index;
+    generate begin : latched_program
+        for (word_index=0; word_index<PROG_WORDS; word_index=word_index+1) begin : word_cell
+            localparam [PROG_BITS-1:0] INDEX = word_index[PROG_BITS-1:0];
+            // Intentional low-transparent latch bank; data/address stay stable
+            // throughout the low clock phase. No per-bit reset or hold mux.
+            /* verilator lint_off LATCH */
+            always @* begin
+                if (!clk && program_write && loaded[PROG_BITS-1:0] == INDEX)
+                    program_mem[word_index] = inputs_sync;
+            end
+            /* verilator lint_on LATCH */
+        end
+    end endgenerate
     always @(posedge clk) begin
         if (!rst_n) loaded <= 0;
         else if (ena) begin
             if (run_prev && !run) loaded <= 0;
-            else if (!run && load_edge && loaded < WORDS) begin
-                program_mem[loaded[PROG_BITS-1:0]] <= inputs_sync;
+            else if (program_write) begin
                 loaded <= loaded + 1'b1;
             end
         end
@@ -58,13 +74,17 @@ module tt_um_rodi314_cpu8 #(parameter PROG_BITS=4) (
         else if (ena) divider <= divider + 1'b1;
     end
 
+    localparam integer LAST = PROG_WORDS-1;
+    localparam [PROG_BITS-1:0] LAST_ADDRESS = LAST[PROG_BITS-1:0];
     reg [PROG_BITS-1:0] pc;
+    wire [PROG_BITS-1:0] next_pc = pc == LAST_ADDRESS ? {PROG_BITS{1'b0}} : pc + 1'b1;
     reg [7:0] acc, scratch, display_value, wait_ticks;
-    reg halted;
+    reg halted, branch_pending, branch_taken;
     wire [7:0] instruction = program_mem[pc];
     wire [3:0] opcode = instruction[7:4];
     wire [3:0] operand = instruction[3:0];
-    wire invalid_target = |(operand >> PROG_BITS);
+    wire [7:0] short_target = {4'b0,operand};
+    wire invalid_target = short_target >= ADDRESS_LIMIT;
     always @(posedge clk) begin
         if (!rst_n) begin
             pc <= 0;
@@ -73,20 +93,31 @@ module tt_um_rodi314_cpu8 #(parameter PROG_BITS=4) (
             display_value <= 0;
             wait_ticks <= 0;
             halted <= 0;
+            branch_pending <= 0;
+            branch_taken <= 0;
         end else if (ena) begin
             if (!run) begin
                 pc <= 0;
                 acc <= 0;
                 wait_ticks <= 0;
                 halted <= 0;
+                branch_pending <= 0;
+                branch_taken <= 0;
             end else if (!halted) begin
                 if (wait_ticks != 0) begin
                     if (tick) wait_ticks <= wait_ticks - 1'b1;
                 end else if ({1'b0, pc} >= loaded) begin
                     // Running off the loaded program stops, rather than executing Xs.
                     halted <= 1;
+                end else if (branch_pending) begin
+                    branch_pending <= 0;
+                    pc <= next_pc;
+                    if (branch_taken) begin
+                        pc <= instruction[PROG_BITS-1:0];
+                        if (instruction >= ADDRESS_LIMIT) halted <= 1;
+                    end
                 end else begin
-                    pc <= pc + 1'b1;
+                    pc <= next_pc;
                     case (opcode)
                         4'h0: begin end // NOP
                         4'h1: acc <= {acc[3:0], operand};
@@ -97,17 +128,25 @@ module tt_um_rodi314_cpu8 #(parameter PROG_BITS=4) (
                         4'h6: scratch <= acc;
                         4'h7: acc <= acc + scratch;
                         4'h8: begin
-                            pc <= operand[PROG_BITS-1:0];
+                            pc <= short_target[PROG_BITS-1:0];
                             if (invalid_target) halted <= 1;
                         end
                         4'h9: if (acc == 0) begin
-                            pc <= operand[PROG_BITS-1:0];
+                            pc <= short_target[PROG_BITS-1:0];
                             if (invalid_target) halted <= 1;
                         end
                         4'ha: acc <= inputs_sync;
                         4'hb: display_value <= acc;
-                        4'hc: halted <= 1; // Reserved instruction
-                        4'hd: halted <= 1; // Reserved instruction
+                        4'hc: begin // Long JMP: next byte is an absolute address.
+                            branch_pending <= 1;
+                            branch_taken <= 1;
+                            if (pc == LAST_ADDRESS) halted <= 1;
+                        end
+                        4'hd: begin // Long JZ always consumes its address byte.
+                            branch_pending <= 1;
+                            branch_taken <= (acc == 0);
+                            if (pc == LAST_ADDRESS) halted <= 1;
+                        end
                         4'he: wait_ticks <= {operand,4'b0};
                         4'hf: halted <= 1;
                     endcase
