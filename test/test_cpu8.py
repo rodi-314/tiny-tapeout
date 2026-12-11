@@ -13,7 +13,7 @@ spec = importlib.util.spec_from_file_location("cpu8_assemble", ROOT / "tools/ass
 assembler = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(assembler)
 
-WORDS = int(os.environ.get("PROG_WORDS", "48"))
+WORDS = int(os.environ.get("PROG_WORDS", "40"))
 
 async def cycles(dut, n=1):
     await ClockCycles(dut.clk, n)

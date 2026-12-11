@@ -31,6 +31,20 @@ def main():
         lines = p.read_text(errors='replace').splitlines()
         selected = [line for line in lines if re.search(r'area:|[Uu]tilization|[Dd]ensity|GPL-030', line)]
         annotate('placement area', '\n'.join(selected))
+    failed_names = set()
+    for p in logs[:8]:
+        text = p.read_text(errors='replace')
+        failed_names.update(re.findall(r'\[INFO DPL-0035\]\s+(\S+)',text))
+        if p.name == 'openroad-cts.log':
+            lines = [line for line in text.splitlines() if re.search(r'CTS-|buffer|area|clock|[Rr]esiz',line)]
+            annotate('clock tree metrics', '\n'.join(lines)[-9000:])
+    for p in sorted(root.rglob('*.def'), key=lambda p:p.stat().st_mtime, reverse=True)[:2]:
+        text = p.read_text(errors='replace')
+        found = []
+        for name in list(sorted(failed_names))[:15]:
+            match = re.search(r'-\s+'+re.escape(name)+r'\s+[^;]+;',text)
+            if match: found.append(match[0])
+        if found: annotate('unplaced instance types', str(p)+'\n'+'\n'.join(found))
     chosen = []
     for p in logs:
         text = p.read_text(errors='replace')[-100000:]

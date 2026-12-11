@@ -1,7 +1,7 @@
 `default_nettype none
 `timescale 1ns / 1ps
 `ifndef CPU8_PROG_WORDS
-`define CPU8_PROG_WORDS 48
+`define CPU8_PROG_WORDS 40
 `endif
 
 module tb;

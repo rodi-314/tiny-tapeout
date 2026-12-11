@@ -6,7 +6,7 @@ No board is changed just by importing this module. Hardware execution is unteste
 """
 
 
-def load_program(tt, program, words=48):
+def load_program(tt, program, words=40):
     program = bytes(program)
     if not isinstance(words, int) or not 8 <= words <= 128 or not 1 <= len(program) <= words:
         raise ValueError("program must contain 1..capacity bytes; capacity must be 8..128")

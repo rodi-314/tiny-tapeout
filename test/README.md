@@ -10,7 +10,7 @@ make -B
 python -m cocotb_tools.check_results results.xml
 ```
 
-The default tests exercise the actual tapeout design: a 48-byte CPU8 with direct
+The default tests exercise the actual tapeout design: a 40-byte CPU8 with direct
 seven-segment output. All eleven cocotb tests use the external loading and I/O
 pins. The assembler and board-loader tests run separately with pytest.
 

@@ -15,7 +15,7 @@ GLYPHS.update(H=0x76, L=0x38, P=0x73, U=0x3E, O=0x5C, R=0x50, T=0x78, N=0x54,
 GLYPHS.update({"-": 0x40, "_": 0x08, ".": 0x80})
 
 
-def assemble(source, words=48):
+def assemble(source, words=40):
     if not isinstance(words, int) or not 8 <= words <= 128:
         raise ValueError("program capacity must be 8..128 bytes")
     label_indices, statements = {}, []
@@ -95,7 +95,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("-o", "--output", type=Path, help="write raw instruction bytes")
-    parser.add_argument("--words", type=int, choices=range(8,129), default=48)
+    parser.add_argument("--words", type=int, choices=range(8,129), default=40)
     args = parser.parse_args()
     try:
         program = assemble(args.source.read_text(), args.words)
