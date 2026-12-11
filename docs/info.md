@@ -10,9 +10,9 @@ supports nibble literals, immediate addition/subtraction/AND/XOR, a scratch
 register, absolute and zero-conditional jumps, inputs, outputs, delays, and halt.
 Opcodes C and D are long, two-byte jumps using the following byte as the target. Arithmetic wraps modulo 256.
 
-The latch-based program store has no per-bit reset. Writes are restricted to
-the low clock phase during a synchronized LOAD event, and execution disables
-writes. The program counter wraps only when executing the end of a completely full
+The flip-flop program store has no per-bit reset. A single integrated clock gate
+allows shifting only for accepted LOAD events; execution disables writes.
+Address translation preserves the external upload order. The program counter wraps only when executing the end of a completely full
 program. Fetching past a partially loaded program halts. Program memory is
 volatile: power loss or project reset requires reloading. Reset clears the output
 latch and scratch register; a new upload without reset preserves them.

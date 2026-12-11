@@ -42,20 +42,29 @@ module tt_um_rodi314_cpu8 #(parameter PROG_WORDS=32) (
     reg [7:0] program_mem [0:WORDS-1];
     reg [PROG_BITS:0] loaded;
     wire program_write = rst_n && ena && !run && !run_prev && load_edge && loaded < WORDS;
-    genvar word_index;
-    generate begin : latched_program
-        for (word_index=0; word_index<PROG_WORDS; word_index=word_index+1) begin : word_cell
-            localparam [PROG_BITS-1:0] INDEX = word_index[PROG_BITS-1:0];
-            // Intentional low-transparent latch bank; data/address stay stable
-            // throughout the low clock phase. No per-bit reset or hold mux.
-            /* verilator lint_off LATCH */
-            always @* begin
-                if (!clk && program_write && loaded[PROG_BITS-1:0] == INDEX)
-                    program_mem[word_index] = inputs_sync;
-            end
-            /* verilator lint_on LATCH */
-        end
-    end endgenerate
+    // All program bits shift on one shared write clock, avoiding a separate
+    // gated clock per byte. An integrated gate holds its enable during CLK high.
+    wire program_clock;
+`ifdef SYNTHESIS
+    gf180mcu_fd_sc_mcu7t5v0__icgtp_1 program_clock_gate (
+        .CLK(clk), .E(program_write), .TE(1'b0), .Q(program_clock)
+    );
+`else
+    reg program_clock_enable;
+    // Behavioral equivalent of the GF180 integrated clock gate for RTL tests.
+    /* verilator lint_off LATCH */
+    always @* begin
+        if (!clk) program_clock_enable = program_write;
+    end
+    /* verilator lint_on LATCH */
+    assign program_clock = clk & program_clock_enable;
+`endif
+    integer shift_index;
+    always @(posedge program_clock) begin
+        for (shift_index=PROG_WORDS-1; shift_index>0; shift_index=shift_index-1)
+            program_mem[shift_index] <= program_mem[shift_index-1];
+        program_mem[0] <= inputs_sync;
+    end
     always @(posedge clk) begin
         if (!rst_n) loaded <= 0;
         else if (ena) begin
@@ -80,13 +89,16 @@ module tt_um_rodi314_cpu8 #(parameter PROG_WORDS=32) (
     wire [PROG_BITS-1:0] next_pc = pc == LAST_ADDRESS ? {PROG_BITS{1'b0}} : pc + 1'b1;
     reg [7:0] acc, scratch, display_value, wait_ticks;
     reg halted, branch_pending, branch_taken;
+    // Sequential uploads are held newest-first. Translate logical PC so the
+    // external upload order and instruction addresses remain unchanged.
+    wire [PROG_BITS-1:0] physical_pc = loaded[PROG_BITS-1:0] - 1'b1 - pc;
     wire [7:0] instruction;
     wire [PROG_WORDS-1:0] read_select;
     genvar read_word, read_bit;
     generate
         for (read_word=0; read_word<PROG_WORDS; read_word=read_word+1) begin : read_decoder
             localparam [PROG_BITS-1:0] ADDRESS = read_word[PROG_BITS-1:0];
-            assign read_select[read_word] = pc == ADDRESS;
+            assign read_select[read_word] = physical_pc == ADDRESS;
         end
         for (read_bit=0; read_bit<8; read_bit=read_bit+1) begin : read_plane
             wire [PROG_WORDS-1:0] selected_bits;

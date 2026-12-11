@@ -6,8 +6,9 @@ loading. It is not RISC-V. The default now has **32 writable instruction bytes**
 one 8-bit scratch register, and an 8-bit output latch. The OLED controller and
 hardware hexadecimal decoder have been removed.
 
-The program store uses intentional low-transparent GF180 latches, reducing the
-area per stored byte compared with the original flip-flop implementation. The
+The program store is a clock-gated flip-flop shift register. One integrated
+GF180 clock gate controls all program bits, avoiding a separate gated clock
+branch per byte. The
 1x1 tile and 1 MHz clock remain unchanged. The larger layout is being checked by
 hardening, gate-level simulation, and precheck; use the latest successful `gds`
 workflow result as the physical readiness evidence.
@@ -190,12 +191,13 @@ wrap, enable/WAIT behavior, active-run write protection, and assembled character
 Thirty-nine Python tests cover assembly, branch relaxation, capacity checks, the
 board-loading helper, and reproducible hardening configuration.
 
-Program bytes are latched during the low clock phase preceding the loader-count
-update. Data and synchronized LOAD remain stable through that phase. There is
-no per-bit reset or flip-flop hold mux. `src/gf180_latch_map.v` maps the inferred
-latches to GF180's non-inverting latq cell; synthesis must leave no generic storage
-cells unmapped. Only the intentional memory latches have a local latch-warning
-annotation. The full timing, gate-level tests, and precheck remain enabled.
+Each accepted LOAD shifts the next byte into the program store. The read-address
+translation preserves ordinary sequential upload order and logical program
+addresses, including partially loaded programs. There is no per-bit reset or
+write-hold mux. Synthesis uses one GF180 `icgtp_1` integrated clock gate with its
+test-enable input tied low. RTL simulation uses its low-phase-enable behavioral
+equivalent; gate-level tests use the PDK model. Full timing, gate-level tests, and
+precheck remain enabled.
 
 With Yosys/ABC on PATH (tested with Debian Yosys 0.52):
 

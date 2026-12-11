@@ -37,7 +37,6 @@ def main():
         f"-chparam PROG_WORDS {args.words}",
         "synth -top tt_um_rodi314_cpu8 -flatten -noabc",
         f"dfflibmap -liberty {q(liberty)}",
-        f"techmap -map {q(ROOT/'src/gf180_latch_map.v')}",
         f"abc -exe {q(abc)} -liberty {q(liberty)}",
         "check -assert",
         "select -assert-none t:$_*",
