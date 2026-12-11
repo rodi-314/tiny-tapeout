@@ -7,15 +7,15 @@ on:
       program_words:
         description: 'Program bytes for capacity validation (8..128)'
         type: string
-        default: '40'
+        default: '32'
       placement_density:
         description: 'Placement target percentage (60..99)'
         type: string
-        default: '78'
+        default: '68'
 
 env:
-  PROG_WORDS: ${{ inputs.program_words || '40' }}
-  BUILD_DENSITY: ${{ inputs.placement_density || '78' }}
+  PROG_WORDS: ${{ inputs.program_words || '32' }}
+  BUILD_DENSITY: ${{ inputs.placement_density || '68' }}
 
 jobs:
   gds:

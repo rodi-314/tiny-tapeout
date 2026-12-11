@@ -2,7 +2,7 @@
 `default_nettype none
 
 // Standalone accumulator CPU. All writable storage is on-chip.
-module tt_um_rodi314_cpu8 #(parameter PROG_WORDS=40) (
+module tt_um_rodi314_cpu8 #(parameter PROG_WORDS=32) (
     input wire [7:0] ui_in,
     output wire [7:0] uo_out,
     input wire [7:0] uio_in,

@@ -2,7 +2,7 @@
 
 This standalone custom 8-bit accumulator CPU stores and executes its program on
 chip. It needs no external memory or RP2350 instruction/register service after
-loading. It is not RISC-V. The default now has **40 writable instruction bytes**,
+loading. It is not RISC-V. The default now has **32 writable instruction bytes**,
 one 8-bit scratch register, and an 8-bit output latch. The OLED controller and
 hardware hexadecimal decoder have been removed.
 
@@ -135,7 +135,7 @@ The first shared WAIT tick may be partial; WAIT 0 does not delay execution.
 There is no stack, interrupt system, general data RAM, numeric conversion unit,
 or C compiler. The available program space is still small. The `PROG_WORDS` parameter selects
 the number of instruction bytes, including non-power-of-two capacities. Optional
-8- and 16-byte configurations remain tested; the default candidate holds 40.
+8- and 16-byte configurations remain tested; the default candidate holds 32.
 
 ## Examples and tools
 
@@ -183,7 +183,7 @@ make -B PROG_WORDS=16
 python -m cocotb_tools.check_results results.xml
 ```
 
-The 40-, 16-, and 8-byte configurations run eleven pin-level tests without skips.
+The 32-, 16-, and 8-byte configurations run eleven pin-level tests without skips.
 They cover arithmetic, all storage addresses, all 256 output patterns, loader
 bounds/reload/reset, short and long jumps, truncated address handling, full-memory
 wrap, enable/WAIT behavior, active-run write protection, and assembled characters.
@@ -214,7 +214,7 @@ changes, power/routing overhead, and must confirm fit.
 
 Pushes to this branch run the existing Tiny Tapeout GF180 flow. Its source is
 `src/cpu8.v`, selected by `info.yaml`; `src/config.json` constrains the clock to
-1000 ns (1 MHz). The default 40-byte CPU is the tapeout candidate. Smaller capacities are optional
+1000 ns (1 MHz). The default 32-byte CPU is the tapeout candidate. Smaller capacities are optional
 RTL test configurations.
 
 The `gds` workflow produces `tt_submission`, including the CPU8 netlist and GDS,

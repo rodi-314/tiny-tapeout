@@ -17,7 +17,7 @@ def main():
     p.add_argument("--liberty", type=Path, required=True)
     p.add_argument("--yosys", default="yosys")
     p.add_argument("--abc", default="yosys-abc")
-    p.add_argument("--words", type=int, choices=range(8,129), default=40)
+    p.add_argument("--words", type=int, choices=range(8,129), default=32)
     args = p.parse_args()
     liberty = args.liberty.resolve()
     lib_data = liberty.read_bytes()
