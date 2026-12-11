@@ -1,5 +1,6 @@
 """Assembler checks independent of RTL simulation."""
 import importlib.util
+import inspect
 from pathlib import Path
 import sys
 import time
@@ -36,9 +37,10 @@ def test_reject_unloadable_programs(source):
 
 
 def test_full_default_program_capacity():
-    program = assembler.assemble("NOP\n" * 62 + "JMP 62")
-    assert len(program) == 64
-    assert program[-2:] == bytes.fromhex("c0 3e")
+    capacity = inspect.signature(assembler.assemble).parameters["words"].default
+    program = assembler.assemble("NOP\n" * (capacity - 2) + f"JMP {capacity - 2}")
+    assert len(program) == capacity
+    assert program[-2:] == bytes([0xC0, capacity - 2])
 
 
 def test_board_loader_sends_bytes_and_leaves_clock_running(monkeypatch):
@@ -98,7 +100,7 @@ def test_board_loader_rejects_oversized_program_before_touching_hardware():
     loader = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(loader)
     with pytest.raises(ValueError):
-        loader.load_program(None, bytes(65))
+        loader.load_program(None, bytes(inspect.signature(loader.load_program).parameters["words"].default + 1))
 
 
 @pytest.mark.parametrize("source, expected", [
@@ -124,9 +126,9 @@ def test_compact_eight_byte_configuration():
 
 @pytest.mark.parametrize("op, encoding", [("JMP", 0xC0), ("JZ", 0xD0)])
 def test_long_jumps(op, encoding):
-    assert assembler.assemble(f"{op} 63") == bytes([encoding, 63])
+    assert assembler.assemble(f"{op} 63", words=64) == bytes([encoding, 63])
     with pytest.raises(ValueError):
-        assembler.assemble(f"{op} 64")
+        assembler.assemble(f"{op} 64", words=64)
 
 
 def test_forward_jump_relaxation_cascade():

@@ -2,7 +2,7 @@ SIM ?= icarus
 FST ?= -fst
 TOPLEVEL_LANG = verilog
 SRC_DIR := $(abspath ../src)
-export PROG_WORDS ?= 64
+export PROG_WORDS ?= 48
 COMPILE_ARGS += -DCPU8_PROG_WORDS=$(PROG_WORDS)
 
 ifeq ($(GATES),yes)

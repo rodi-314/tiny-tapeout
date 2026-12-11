@@ -2,7 +2,7 @@
 `default_nettype none
 
 // Standalone accumulator CPU. All writable storage is on-chip.
-module tt_um_rodi314_cpu8 #(parameter PROG_WORDS=64) (
+module tt_um_rodi314_cpu8 #(parameter PROG_WORDS=48) (
     input wire [7:0] ui_in,
     output wire [7:0] uo_out,
     input wire [7:0] uio_in,
@@ -80,7 +80,22 @@ module tt_um_rodi314_cpu8 #(parameter PROG_WORDS=64) (
     wire [PROG_BITS-1:0] next_pc = pc == LAST_ADDRESS ? {PROG_BITS{1'b0}} : pc + 1'b1;
     reg [7:0] acc, scratch, display_value, wait_ticks;
     reg halted, branch_pending, branch_taken;
-    wire [7:0] instruction = program_mem[pc];
+    wire [7:0] instruction;
+    wire [PROG_WORDS-1:0] read_select;
+    genvar read_word, read_bit;
+    generate
+        for (read_word=0; read_word<PROG_WORDS; read_word=read_word+1) begin : read_decoder
+            localparam [PROG_BITS-1:0] ADDRESS = read_word[PROG_BITS-1:0];
+            assign read_select[read_word] = pc == ADDRESS;
+        end
+        for (read_bit=0; read_bit<8; read_bit=read_bit+1) begin : read_plane
+            wire [PROG_WORDS-1:0] selected_bits;
+            for (read_word=0; read_word<PROG_WORDS; read_word=read_word+1) begin : read_cell
+                assign selected_bits[read_word] = program_mem[read_word][read_bit] & read_select[read_word];
+            end
+            assign instruction[read_bit] = |selected_bits;
+        end
+    endgenerate
     wire [3:0] opcode = instruction[7:4];
     wire [3:0] operand = instruction[3:0];
     wire [7:0] short_target = {4'b0,operand};

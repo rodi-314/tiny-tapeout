@@ -15,6 +15,10 @@ def configure(root, words, density):
     config, count = re.subn(r'("PL_TARGET_DENSITY_PCT": )\d+', lambda m: m[1] + str(density), config_path.read_text())
     if count != 1:
         raise ValueError("expected exactly one placement-density setting")
+    info_path = root / "info.yaml"
+    if info_path.exists():
+        info = re.sub(r"with \d+-byte writable", f"with {words}-byte writable", info_path.read_text())
+        info_path.write_text(info)
     rtl_path.write_text(rtl)
     config_path.write_text(config)
 
