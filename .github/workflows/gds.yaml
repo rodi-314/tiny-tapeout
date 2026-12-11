@@ -11,11 +11,11 @@ on:
       placement_density:
         description: 'Placement target percentage (60..99)'
         type: string
-        default: '94'
+        default: '88'
 
 env:
   PROG_WORDS: ${{ inputs.program_words || '48' }}
-  BUILD_DENSITY: ${{ inputs.placement_density || '94' }}
+  BUILD_DENSITY: ${{ inputs.placement_density || '88' }}
 
 jobs:
   gds:

@@ -17,7 +17,7 @@ def main():
         if p.exists():
             try:
                 config = json.loads(p.read_text())
-                subset = {key: config.get(key) for key in ('SYNTH_LATCH_MAP', 'CLOCK_PERIOD', 'PL_TARGET_DENSITY_PCT')}
+                subset = {key: config.get(key) for key in ('SYNTH_LATCH_MAP', 'CLOCK_PERIOD', 'PL_TARGET_DENSITY_PCT', 'SYNTH_STRATEGY')}
                 annotate(name, json.dumps(subset, indent=2))
             except (ValueError, OSError) as error:
                 annotate(name, str(error))
@@ -27,6 +27,10 @@ def main():
         return
     logs = sorted(root.rglob('*.log'), key=lambda p: p.stat().st_mtime, reverse=True)
     annotate('hardening progress', '\n'.join(str(p) for p in logs[:15]))
+    for p in root.glob('*/openroad-globalplacement.log'):
+        lines = p.read_text(errors='replace').splitlines()
+        selected = [line for line in lines if re.search(r'area:|[Uu]tilization|[Dd]ensity|GPL-030', line)]
+        annotate('placement area', '\n'.join(selected))
     chosen = []
     for p in logs:
         text = p.read_text(errors='replace')[-100000:]
