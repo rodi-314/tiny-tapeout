@@ -1,48 +1,42 @@
 name: test
-on: [push, workflow_dispatch]
+on: [push, pull_request, workflow_dispatch]
 jobs:
   test:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        prog_bits: [4, 3]
     steps:
       - name: Checkout repo
         uses: actions/checkout@v6
         with:
           submodules: recursive
-
-      - name: Install iverilog
-        shell: bash
+      - name: Install Icarus Verilog
         run: sudo apt-get update && sudo apt-get install -y iverilog
-
-      # Set Python up and install cocotb
-      - name: Setup python
+      - name: Set up Python
         uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-
       - name: Install Python packages
-        shell: bash
         run: pip install -r test/requirements.txt
-
-      - name: Run tests
+      - name: Test assembler and board loader
+        run: python -m pytest test/test_tools.py
+      - name: Run CPU8 RTL tests
+        working-directory: test
         run: |
-          cd test
-          make clean
-          make
-          # make will return success even if the tests fail, so check results.xml for failed tests
+          make -B PROG_BITS=${{ matrix.prog_bits }}
           python -m cocotb_tools.check_results results.xml
-
       - name: Test Summary
         uses: test-summary/action@v2.4
-        with:
-          paths: "test/results.xml"
         if: always()
-
-      - name: upload waveform and test results
-        if: success() || failure()
+        with:
+          paths: 'test/results.xml'
+      - name: Upload waveform and test results
+        if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: test-results
+          name: cpu8-rtl-${{ matrix.prog_bits }}
           path: |
             test/tb.fst
             test/results.xml
-            test/output/*
