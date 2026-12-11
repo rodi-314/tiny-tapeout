@@ -1,0 +1,206 @@
+# CPU8: a small processor with direct seven-segment output
+
+This standalone custom 8-bit accumulator CPU stores and executes its program on
+chip. It needs no external memory or RP2350 instruction/register service after
+loading. It is not RISC-V. The default now has **16 writable instruction bytes**,
+one 8-bit scratch register, and an 8-bit output latch. The OLED controller and
+hardware hexadecimal decoder have been removed.
+
+The complete default design maps to approximately **26,503 µm²**, or **47.6%** of
+the gross GF180 1x1 tile (346.64 × 160.72 µm, 55,711.98 µm²). This includes actual
+program storage, loading circuitry, CPU, timer, and display output. It remains a
+synthesis estimate: placement, routing, clock-tree insertion, timing, DRC, and LVS
+have not been run. Usable core area is smaller than the gross tile area, so this
+is a promising one-tile candidate, not verified physical fit.
+
+The prototype remains isolated under `experiments/cpu8`. The repository's default
+VGA sources, `info.yaml`, and hardening workflow are separate; its simulation CI
+workflow is `experimental-cpu8`.
+
+## Which characters can it show?
+
+The PCB has one seven-segment digit plus a decimal point. Each of its eight lights
+can be controlled independently, allowing 256 patterns, but only a subset look
+like recognizable characters. It shows **one character at a time**.
+
+- Digits **0–9** are clear.
+- **A, b, C, d, E, F, H, L, P, U** work reasonably well. B and D use lowercase
+  shapes to distinguish them from 8 and 0.
+- Approximate lowercase **n, o, r, t**, a dash, an underscore, and blank are useful.
+- Letters such as **M, W, K, X** cannot be drawn clearly. Some other letters are
+  ambiguous with digits. This display cannot show a full readable alphabet.
+- The decimal point is independent and can accompany a character.
+
+Character encoding is performed by the assembler, with **no font table in the
+ASIC**. For example:
+
+```asm
+SHOW 3       ; lights segments a, b, c, d, g
+HALT
+```
+
+`SHOW 3` becomes two LIT instructions loading `0x4f`, followed by OUT. It consumes
+three program bytes. `SHOW b`, `SHOW H`, `SHOW -`, `SHOW blank`, and `SHOW .` are
+also supported. Add a trailing dot for the decimal point: `SHOW 3.` sends `0xcf`.
+Glyph names are case-insensitive; the physical shapes still have the limitations
+above. `examples/letters.asm` cycles through A, b, C using 13 program bytes.
+
+`OUT` sends the **raw accumulator byte**, not a numeric value to decode. Thus
+`LDI 3; OUT` lights two segments; it does not display the digit 3. Use SHOW for a
+known character, or calculate a segment pattern in your program. Converting an
+arbitrary calculated number to decimal/hexadecimal needs software and uses some
+of the limited program space.
+
+### Segment mapping
+
+```text
+       a
+      ---
+   f |   | b
+      -g-
+   e |   | c
+      ---   . dp
+       d
+```
+
+Output bits 0–7 drive **a, b, c, d, e, f, g, dp**, active high, on the documented
+v3.2 board. `0x00` blanks the digit; `0xff` lights every segment and the dot. The
+output latch holds its pattern while the CPU waits or halts. No external adapter
+is required. The dot is program-controlled, not an automatic halt indicator.
+
+## Pins and program loading
+
+| Pin | Direction from ASIC | Function |
+| --- | --- | --- |
+| `ui_in[7:0]` | Input | Instruction byte during loading; input data for IN |
+| `uio[0]` | Input | LOAD strobe, one instruction per rising edge |
+| `uio[1]` | Input | RUN: 0 loads/restarts, 1 executes |
+| `uio[4]` | Output | Halted, including invalid fetch or reserved opcode |
+| `uio[7]` | Output | Program memory full |
+| `uio[2:3]`, `uio[5:6]` | Unused inputs | Former display controls/status; no effect |
+
+ASIC output enable is `0x90`. An RP2350 loader drives **only LOAD and RUN**:
+`uio_oe_pico = 0x03`. Inputs are synchronized to the chip clock. Hold the data bus
+stable at least four clocks before raising LOAD and four clocks afterward, with
+LOAD low for at least four clocks between bytes. Use a clean/debounced strobe.
+
+Hold RUN and LOAD low during reset. Release reset, upload sequentially from
+address zero, then assert RUN. A falling RUN starts a fresh upload session; wait
+four clocks before its first LOAD edge. Full memory ignores additional bytes.
+LOAD edges while RUN is high are ignored. Reloading retains the output latch and
+scratch register; project reset clears both and invalidates the loaded program.
+Memory is volatile: every power cycle or project reset requires a fresh upload.
+
+The intended clock is **1 MHz**. The RP2350 may load the program and supply a
+hardware PWM clock, but it runs no CPU service loop afterward. Another suitable
+clock source works too. Keep RUN and other control pins at valid levels while
+executing. The input DIP switches should be OFF while the RP2350 drives the input
+bus; release its bus drivers using the board firmware before using the physical
+switches for IN. The board-loading helper has not been tested on real hardware.
+
+## Instructions
+
+Each byte is `{opcode[3:0], operand[3:0]}`. A is the 8-bit accumulator; B is the
+8-bit scratch register. Arithmetic wraps modulo 256; there is no carry flag.
+
+| Opcode | Assembly | Operation |
+| --- | --- | --- |
+| 0 | NOP | Advance |
+| 1 | LIT n | A = ((A << 4) or n) & 255 |
+| 2 | ADDI n | A = (A + n) & 255 |
+| 3 | SUBI n | A = (A - n) & 255 |
+| 4 | ANDI n | A = A & zero-extended n |
+| 5 | XORI n | A = A xor n |
+| 6 | MOVB | B = A |
+| 7 | ADDB | A = (A + B) & 255 |
+| 8 | JMP address | Absolute jump |
+| 9 | JZ address | Jump if A is zero |
+| A | IN | A = synchronized input bus |
+| B | OUT | Drive the segment pattern in A |
+| C, D | Reserved | Halt; former OLED instructions are unsupported |
+| E | WAIT n | Wait for 16*n shared 1.024 ms ticks at 1 MHz |
+| F | HALT | Stop until RUN goes low or project reset |
+
+The assembler adds **LDI byte** (two LITs) and **SHOW glyph** (two LITs plus OUT).
+Labels account for expansion. Nibble operands are 0–15, jumps target physical
+program addresses, and a fetch beyond the uploaded length halts. At the end of a
+completely full program, the PC wraps unless the last instruction jumps/halts.
+The first shared WAIT tick may be partial; WAIT 0 does not delay execution.
+
+There is no stack, interrupt system, general data RAM, numeric conversion unit,
+or C compiler. The available program space is for tiny demonstrations. An
+optional `PROG_BITS=3` configuration reduces capacity to eight instruction bytes;
+the default `PROG_BITS=4` holds sixteen.
+
+## Examples and tools
+
+From the repository root:
+
+```sh
+python3 experiments/cpu8/tools/assemble.py experiments/cpu8/examples/three.asm
+# 14 1f b0 f0
+python3 experiments/cpu8/tools/assemble.py experiments/cpu8/examples/letters.asm -o /tmp/letters.bin
+```
+
+- `three.asm`: show 3, then halt (4 bytes).
+- `letters.asm`: show A, b, C repeatedly (13 bytes).
+- `segment_chase.asm`: light each segment and the dot in turn (7 bytes).
+- `input.asm`: each input bit controls its corresponding segment (3 bytes).
+- `add.asm`: calculate 120 + 1, producing `0x79`, the pattern for E (8 bytes).
+
+After selecting a manufactured/FPGA CPU8 project with the board firmware, copy
+`tools/load_board.py` to the board's MicroPython filesystem and use:
+
+```python
+from ttboard.demoboard import DemoBoard
+from load_board import load_program
+# Select the CPU8 project using the shuttle-specific project API first.
+load_program(DemoBoard.get(), bytes.fromhex("14 1f b0 f0"))
+```
+
+The helper uses the firmware's ui_in/uio_out/uio_oe_pico ports, reset_project, and
+clock_project_PWM APIs. A mock-board test checks loading and pin directions, but
+physical use has not been verified. An existing manufactured ASIC cannot have
+its logic replaced with this CPU: it requires an FPGA test or a future tapeout.
+
+## Validation and area reproduction
+
+In this cloud machine, from the repository root:
+
+```sh
+export PATH=/workspace/tiny-tapeout-venv/bin:/workspace/tt-tools/usr/bin:$PATH
+python -m pytest experiments/cpu8/test/test_tools.py
+cd experiments/cpu8/test
+make -B
+python -m cocotb_tools.check_results results.xml
+make -B PROG_BITS=3
+python -m cocotb_tools.check_results results.xml
+```
+
+Both program capacities pass seven pin-level cocotb tests, without skips. They
+cover arithmetic, scratch storage, both branch outcomes, all 256 raw patterns,
+loading bounds/reload/reset, halt/enable/WAIT, reserved opcodes, unused pins,
+assembled characters, and the segment-chase loop. Thirty-three Python tests cover
+the assembler, glyphs, labels, capacity checks, and the board-loading helper.
+
+With Yosys/ABC on PATH (tested with Debian Yosys 0.52):
+
+```sh
+python3 experiments/cpu8/tools/fetch_gf180_lib.py
+python3 experiments/cpu8/tools/estimate_area.py --liberty experiments/cpu8/build/gf180-min.lib
+```
+
+The fetcher pins the GF180 library revision and verifies its assembled SHA256.
+The runner saves its script, full log, and JSON summary in ignored `build/`.
+The estimate uses minimum-drive cells; hardening adds clock buffers, drive-strength
+changes, power/routing overhead, and must confirm fit.
+
+To promote this prototype for tapeout, select `rtl/cpu8.v` as the project source,
+set the top to `tt_um_rodi314_cpu8`, update the project pinout and testbench, and
+set clock_hz to 1000000 with CLOCK_PERIOD 1000 ns. Then run the GF180 hardening,
+gate-level tests, and precheck for the 1x1 tile. Those physical checks remain
+outstanding.
+
+References: [board schematic](https://github.com/TinyTapeout/tt-demo-pcb/blob/main/doc/tt-etr-dbv3.pdf),
+[GF180 tile sizes](https://github.com/TinyTapeout/tt-support-tools/blob/main/tech/gf180mcuD/tile_sizes.yaml),
+[pinned GF180 cells](https://github.com/google/globalfoundries-pdk-libs-gf180mcu_fd_sc_mcu7t5v0/tree/43beb45e4d323a76239de436db2df6732e9a689b).
