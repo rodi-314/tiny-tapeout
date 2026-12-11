@@ -34,6 +34,10 @@ jobs:
         with:
           pdk: gf180mcuD
 
+      - name: Report hardening failure details
+        if: failure()
+        run: python3 tools/report_hardening_failure.py
+
   precheck:
     needs: gds
     runs-on: ubuntu-24.04
