@@ -37,7 +37,7 @@ def main():
         failed_names.update(re.findall(r'\[INFO DPL-0035\]\s+(\S+)',text))
         if p.name == 'openroad-cts.log':
             lines = [line for line in text.splitlines() if re.search(r'CTS-|buffer|area|clock|[Rr]esiz',line)]
-            annotate('clock tree metrics', '\n'.join(lines)[-9000:])
+            annotate('clock tree metrics', '\n'.join(lines)[:4500]+'\n...\n'+'\n'.join(lines)[-4500:])
     for p in sorted(root.rglob('*.def'), key=lambda p:p.stat().st_mtime, reverse=True)[:2]:
         text = p.read_text(errors='replace')
         found = []
