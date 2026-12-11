@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 `default_nettype none
 
-// Experimental standalone accumulator CPU. All writable storage is on-chip.
+// Standalone accumulator CPU. All writable storage is on-chip.
 module tt_um_rodi314_cpu8 #(parameter PROG_BITS=4) (
     input wire [7:0] ui_in,
     output wire [7:0] uo_out,
@@ -36,7 +36,7 @@ module tt_um_rodi314_cpu8 #(parameter PROG_BITS=4) (
 
     // Compact instruction: high nibble opcode, low nibble operand.
     // LIT shifts one nibble into A, so two LITs construct any 8-bit constant.
-    localparam WORDS = 1 << PROG_BITS;
+    localparam [PROG_BITS:0] WORDS = {1'b1, {PROG_BITS{1'b0}}};
     reg [7:0] program_mem [0:WORDS-1];
     reg [PROG_BITS:0] loaded;
     always @(posedge clk) begin
@@ -64,6 +64,7 @@ module tt_um_rodi314_cpu8 #(parameter PROG_BITS=4) (
     wire [7:0] instruction = program_mem[pc];
     wire [3:0] opcode = instruction[7:4];
     wire [3:0] operand = instruction[3:0];
+    wire invalid_target = |(operand >> PROG_BITS);
     always @(posedge clk) begin
         if (!rst_n) begin
             pc <= 0;
@@ -97,11 +98,11 @@ module tt_um_rodi314_cpu8 #(parameter PROG_BITS=4) (
                         4'h7: acc <= acc + scratch;
                         4'h8: begin
                             pc <= operand[PROG_BITS-1:0];
-                            if (operand >= WORDS) halted <= 1;
+                            if (invalid_target) halted <= 1;
                         end
                         4'h9: if (acc == 0) begin
                             pc <= operand[PROG_BITS-1:0];
-                            if (operand >= WORDS) halted <= 1;
+                            if (invalid_target) halted <= 1;
                         end
                         4'ha: acc <= inputs_sync;
                         4'hb: display_value <= acc;

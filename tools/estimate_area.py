@@ -32,7 +32,7 @@ def main():
     q = lambda path: json.dumps(str(path))
     commands = [
         f"read_liberty -lib {q(liberty)}",
-        f"read_verilog {q(ROOT/'rtl/cpu8.v')}",
+        f"read_verilog {q(ROOT/'src/cpu8.v')}",
         "hierarchy -top tt_um_rodi314_cpu8 "
         f"-chparam PROG_BITS {args.words.bit_length()-1}",
         "synth -top tt_um_rodi314_cpu8 -flatten -noabc",

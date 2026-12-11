@@ -1,47 +1,36 @@
-# Sample testbench for a Tiny Tapeout project
+# CPU8 simulation tests
 
-This is a sample testbench for a Tiny Tapeout project. It uses [cocotb](https://docs.cocotb.org/en/stable/) to drive the DUT and check the outputs.
-See below to get started or for more information, check the [website](https://tinytapeout.com/hdl/testing/).
-
-## Setting up
-
-1. Edit [Makefile](Makefile) and modify `PROJECT_SOURCES` to point to your Verilog files.
-2. Edit [tb.v](tb.v) and replace `tt_um_example` with your module name.
-
-## How to run
-
-To run the RTL simulation:
+Install Icarus Verilog and `pip install -r test/requirements.txt`. Run the
+following from the repository root:
 
 ```sh
+python -m pytest test/test_tools.py
+cd test
 make -B
+python -m cocotb_tools.check_results results.xml
 ```
 
-To run gatelevel simulation, first harden your project and copy `../runs/wokwi/results/final/verilog/gl/{your_module_name}.v` to `gate_level_netlist.v`.
+The default tests exercise the actual tapeout design: a 16-byte CPU8 with direct
+seven-segment output. All seven cocotb tests use the external loading and I/O
+pins. The assembler and board-loader tests run separately with pytest.
 
-Then run:
+The optional eight-byte RTL configuration can be checked with:
 
 ```sh
-make -B GATES=yes
+make -B PROG_BITS=3
+python -m cocotb_tools.check_results results.xml
 ```
 
-If you wish to save the waveform in VCD format instead of FST format, edit tb.v to use `$dumpfile("tb.vcd");` and then run:
+For gate-level simulation, obtain the generated CPU8 netlist from the `tt_submission`
+artifact and copy it to `test/gate_level_netlist.v`. With the matching GF180 PDK
+installed, run from `test/`:
 
 ```sh
-make -B FST=
+GATES=yes make -B
+python -m cocotb_tools.check_results results.xml
 ```
 
-This will generate `tb.vcd` instead of `tb.fst`.
-
-## How to view the waveform file
-
-Using GTKWave
-
-```sh
-gtkwave tb.fst tb.gtkw
-```
-
-Using Surfer
-
-```sh
-surfer tb.fst
-```
+`PDK_ROOT` must point to the PDK installation. Gate-level tests require the default
+`PROG_BITS=4` and instantiate the fixed netlist without an RTL parameter override.
+The same seven tests must pass at RTL and gate level. `tb.fst` and `results.xml`
+are generated for debugging and CI reporting.

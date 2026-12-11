@@ -1,55 +1,43 @@
-
-# Tiny Tapeout project information
+# CPU8 Tiny Tapeout project information
 project:
-  title:        "Tiny Tapeout"      # Project title
-  author:       "Roderick Kong"      # Your name
-  discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "Tiny Tapeout"      # One line description of what your project does
-  language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
-  clock_hz:     25175000       # Clock frequency in Hz (or 0 if not applicable)
-
-  # How many tiles your design occupies? A single tile is about 167x108 uM.
-  tiles: "1x1"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2 or 8x2
-
-  # Your top module name must start with "tt_um_". Make it unique by including your github username:
-  top_module:  "tt_um_rodi314_tt"
-  
-  # List your project's source files here. Source files must be in ./src and you must list each source file separately, one per line:
+  title: "CPU8 Seven-Segment Processor"
+  author: "Roderick Kong"
+  discord: ""
+  description: "Standalone 8-bit CPU with writable program memory and direct seven-segment output"
+  language: "Verilog"
+  clock_hz: 1000000
+  # GF180 1x1 tile: 346.64 x 160.72 micrometres.
+  tiles: "1x1"
+  top_module: "tt_um_rodi314_cpu8"
   source_files:
-    - "project.v"
-    - "hvsync_generator.v"
+    - "cpu8.v"
 
-# The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 pinout:
-  # Inputs
-  ui[0]: ""
-  ui[1]: ""
-  ui[2]: ""
-  ui[3]: ""
-  ui[4]: ""
-  ui[5]: ""
-  ui[6]: ""
-  ui[7]: ""
+  ui[0]: "Program/input bit 0"
+  ui[1]: "Program/input bit 1"
+  ui[2]: "Program/input bit 2"
+  ui[3]: "Program/input bit 3"
+  ui[4]: "Program/input bit 4"
+  ui[5]: "Program/input bit 5"
+  ui[6]: "Program/input bit 6"
+  ui[7]: "Program/input bit 7"
 
-  # Outputs
-  uo[0]: "R1"
-  uo[1]: "G1"
-  uo[2]: "B1"
-  uo[3]: "VSync"
-  uo[4]: "R0"
-  uo[5]: "G0"
-  uo[6]: "B0"
-  uo[7]: "HSync"
+  uo[0]: "Segment a"
+  uo[1]: "Segment b"
+  uo[2]: "Segment c"
+  uo[3]: "Segment d"
+  uo[4]: "Segment e"
+  uo[5]: "Segment f"
+  uo[6]: "Segment g"
+  uo[7]: "Decimal point"
 
-  # Bidirectional pins
-  uio[0]: ""
-  uio[1]: ""
+  uio[0]: "LOAD strobe input"
+  uio[1]: "RUN input"
   uio[2]: ""
   uio[3]: ""
-  uio[4]: ""
+  uio[4]: "HALTED output"
   uio[5]: ""
   uio[6]: ""
-  uio[7]: ""
+  uio[7]: "PROGRAM FULL output"
 
-# Do not change!
 yaml_version: 6
