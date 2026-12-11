@@ -17,7 +17,7 @@ def main():
     p.add_argument("--liberty", type=Path, required=True)
     p.add_argument("--yosys", default="yosys")
     p.add_argument("--abc", default="yosys-abc")
-    p.add_argument("--words", type=int, choices=(8, 16), default=16)
+    p.add_argument("--words", type=int, choices=range(8,129), default=32)
     args = p.parse_args()
     liberty = args.liberty.resolve()
     lib_data = liberty.read_bytes()
@@ -34,11 +34,12 @@ def main():
         f"read_liberty -lib {q(liberty)}",
         f"read_verilog {q(ROOT/'src/cpu8.v')}",
         "hierarchy -top tt_um_rodi314_cpu8 "
-        f"-chparam PROG_BITS {args.words.bit_length()-1}",
+        f"-chparam PROG_WORDS {args.words}",
         "synth -top tt_um_rodi314_cpu8 -flatten -noabc",
         f"dfflibmap -liberty {q(liberty)}",
         f"abc -exe {q(abc)} -liberty {q(liberty)}",
         "check -assert",
+        "select -assert-none t:$_*",
         f"stat -liberty {q(liberty)}",
     ]
     script = build / f"{name}.ys"

@@ -1,5 +1,6 @@
 """Assembler checks independent of RTL simulation."""
 import importlib.util
+import inspect
 from pathlib import Path
 import sys
 import time
@@ -22,23 +23,24 @@ def test_two_nibble_constant_and_labels_after_pseudoinstruction():
     assert assembler.assemble("LDI 0xe3\nloop: OUT\nJMP loop") == bytes.fromhex("1e 13 b0 82")
 
 
-@pytest.mark.parametrize("example", ["add", "input", "three", "letters", "segment_chase"])
+@pytest.mark.parametrize("example", ["add", "input", "three", "letters", "segment_chase", "hello"])
 def test_examples_fit_default_capacity(example):
     program = assembler.assemble((ROOT / f"examples/{example}.asm").read_text())
-    assert 1 <= len(program) <= 16
+    assert 1 <= len(program) <= 64
 
 
 @pytest.mark.parametrize("source", ["", "NOP\n" * 17, "LIT 16", "LIT -1", "LDI 256",
                                     "JMP 16", "JZ missing", "NOP 1", "ADDI", "NOT", "OLEDC", "OLEDD", "SHOW Q", "x: NOP\nx: HALT"])
 def test_reject_unloadable_programs(source):
     with pytest.raises(ValueError):
-        assembler.assemble(source)
+        assembler.assemble(source, words=16)
 
 
 def test_full_default_program_capacity():
-    program = assembler.assemble("NOP\n" * 15 + "JMP 15", words=16)
-    assert len(program) == 16
-    assert program[-1] == 0x8F
+    capacity = inspect.signature(assembler.assemble).parameters["words"].default
+    program = assembler.assemble("NOP\n" * (capacity - 2) + f"JMP {capacity - 2}")
+    assert len(program) == capacity
+    assert program[-2:] == bytes([0xC0, capacity - 2])
 
 
 def test_board_loader_sends_bytes_and_leaves_clock_running(monkeypatch):
@@ -98,7 +100,7 @@ def test_board_loader_rejects_oversized_program_before_touching_hardware():
     loader = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(loader)
     with pytest.raises(ValueError):
-        loader.load_program(None, bytes(17))
+        loader.load_program(None, bytes(inspect.signature(loader.load_program).parameters["words"].default + 1))
 
 
 @pytest.mark.parametrize("source, expected", [
@@ -120,3 +122,42 @@ def test_compact_eight_byte_configuration():
         assembler.assemble("NOP\n" * 9, words=8)
     with pytest.raises(ValueError):
         assembler.assemble("JMP 8", words=8)
+
+
+@pytest.mark.parametrize("op, encoding", [("JMP", 0xC0), ("JZ", 0xD0)])
+def test_long_jumps(op, encoding):
+    assert assembler.assemble(f"{op} 63", words=64) == bytes([encoding, 63])
+    with pytest.raises(ValueError):
+        assembler.assemble(f"{op} 64", words=64)
+
+
+def test_forward_jump_relaxation_cascade():
+    source = "JMP far\nJMP edge\n" + "NOP\n" * 13 + "edge: NOP\nfar: HALT"
+    program = assembler.assemble(source)
+    assert len(program) == 19
+    assert program[:4] == bytes.fromhex("c0 12 c0 11")
+
+
+def test_long_backward_jump_and_non_power_of_two_capacity():
+    source = "NOP\n" * 20 + "again: ADDI 1\nJMP again"
+    program = assembler.assemble(source, words=24)
+    assert program[-2:] == bytes.fromhex("c0 14")
+    with pytest.raises(ValueError):
+        assembler.assemble(source, words=22)
+
+
+def test_configure_build_preserves_other_settings(tmp_path):
+    spec = importlib.util.spec_from_file_location("cpu8_config", ROOT / "tools/configure_build.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    (tmp_path / "src").mkdir()
+    rtl = "module test #(parameter PROG_WORDS=64) (); endmodule\n"
+    config = '{"PL_TARGET_DENSITY_PCT": 94, "CLOCK_PERIOD": 1000}\n'
+    (tmp_path / "src/cpu8.v").write_text(rtl)
+    (tmp_path / "src/config.json").write_text(config)
+    module.configure(tmp_path, 72, 98)
+    assert "PROG_WORDS=72" in (tmp_path / "src/cpu8.v").read_text()
+    assert '"PL_TARGET_DENSITY_PCT": 98' in (tmp_path / "src/config.json").read_text()
+    assert '"CLOCK_PERIOD": 1000' in (tmp_path / "src/config.json").read_text()
+    with pytest.raises(ValueError):
+        module.configure(tmp_path, 129, 98)

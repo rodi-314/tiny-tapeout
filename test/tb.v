@@ -1,7 +1,7 @@
 `default_nettype none
 `timescale 1ns / 1ps
-`ifndef CPU8_PROG_BITS
-`define CPU8_PROG_BITS 4
+`ifndef CPU8_PROG_WORDS
+`define CPU8_PROG_WORDS 32
 `endif
 
 module tb;
@@ -20,7 +20,7 @@ module tb;
     tt_um_rodi314_cpu8 user_project (
         .VPWR(VPWR), .VGND(VGND),
 `else
-    tt_um_rodi314_cpu8 #(.PROG_BITS(`CPU8_PROG_BITS)) user_project (
+    tt_um_rodi314_cpu8 #(.PROG_WORDS(`CPU8_PROG_WORDS)) user_project (
 `endif
         .clk(clk), .rst_n(rst_n), .ena(ena),
         .ui_in(ui_in), .uo_out(uo_out),

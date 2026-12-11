@@ -1,6 +1,6 @@
 ## How it works
 
-CPU8 is a standalone custom 8-bit accumulator processor with 16 bytes of writable
+CPU8 is a standalone custom 8-bit accumulator processor with 64 bytes of writable
 program memory, an 8-bit scratch register, and direct seven-segment output. It
 occupies a requested 1x1 GF180 tile and uses a 1 MHz project clock. Programs execute
 on the ASIC after loading; no external memory or RP2350 CPU service is required.
@@ -8,9 +8,11 @@ on the ASIC after loading; no external memory or RP2350 CPU service is required.
 Each instruction byte contains a four-bit opcode and four-bit operand. The ISA
 supports nibble literals, immediate addition/subtraction/AND/XOR, a scratch
 register, absolute and zero-conditional jumps, inputs, outputs, delays, and halt.
-Opcodes C and D are reserved and halt. Arithmetic wraps modulo 256.
+Opcodes C and D are long, two-byte jumps using the following byte as the target. Arithmetic wraps modulo 256.
 
-The program counter wraps only when executing the end of a completely full
+The flip-flop program store has no per-bit reset. A single integrated clock gate
+allows shifting only for accepted LOAD events; execution disables writes.
+Address translation preserves the external upload order. The program counter wraps only when executing the end of a completely full
 program. Fetching past a partially loaded program halts. Program memory is
 volatile: power loss or project reset requires reloading. Reset clears the output
 latch and scratch register; a new upload without reset preserves them.
@@ -43,12 +45,16 @@ it does not decode the number three. One character is visible at a time.
 | 9 | JZ address | Jump if accumulator is zero |
 | A | IN | Read synchronized input pins |
 | B | OUT | Update raw segment pattern |
-| C, D | Reserved | Halt |
+| C | Long JMP | Next byte is the absolute jump target |
+| D | Long JZ | Consume next byte; jump if accumulator is zero |
 | E | WAIT n | Wait 16*n shared 1.024 ms ticks at 1 MHz |
 | F | HALT | Stop until RUN goes low or reset |
 
 The assembler's `LDI byte` expands to two LIT instructions. `SHOW glyph` occupies
-three program bytes. The first WAIT tick may be partial.
+three program bytes. JMP/JZ automatically use two bytes for addresses above 15;
+short jumps remain one byte. Long JZ consumes its address byte even when false.
+A missing address byte or a taken out-of-range jump halts. The first WAIT tick
+may be partial.
 
 ## How to test
 

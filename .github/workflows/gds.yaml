@@ -3,6 +3,19 @@ name: gds
 on:
   push:
   workflow_dispatch:
+    inputs:
+      program_words:
+        description: 'Program bytes for capacity validation (8..128)'
+        type: string
+        default: '32'
+      placement_density:
+        description: 'Placement target percentage (60..99)'
+        type: string
+        default: '88'
+
+env:
+  PROG_WORDS: ${{ inputs.program_words || '32' }}
+  BUILD_DENSITY: ${{ inputs.placement_density || '88' }}
 
 jobs:
   gds:
@@ -13,10 +26,17 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Select program capacity and placement target
+        run: python3 tools/configure_build.py --words "$PROG_WORDS" --density "$BUILD_DENSITY"
+
       - name: Build GDS
         uses: TinyTapeout/tt-gds-action@ttgf26c
         with:
           pdk: gf180mcuD
+
+      - name: Report hardening failure details
+        if: failure()
+        run: python3 tools/report_hardening_failure.py
 
   precheck:
     needs: gds
@@ -38,6 +58,7 @@ jobs:
         uses: TinyTapeout/tt-gds-action/gl_test@ttgf26c
 
   viewer:
+    if: github.event_name != 'workflow_dispatch'
     needs: gds
     runs-on: ubuntu-24.04
     permissions:
